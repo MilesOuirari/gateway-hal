@@ -1,0 +1,73 @@
+{
+  "poll_interval_ms": 2000,
+  "mappings": [
+    {
+      "name": "voltage_l1",
+      "slave_id": 1,
+      "reg_addr": 0,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.1,
+      "unit": "V",
+      "topic": "plant/meter/01/voltage/L1",
+      "qos": 0
+    },
+    {
+      "name": "voltage_l2",
+      "slave_id": 1,
+      "reg_addr": 2,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.1,
+      "unit": "V",
+      "topic": "plant/meter/01/voltage/L2",
+      "qos": 0
+    },
+    {
+      "name": "voltage_l3",
+      "slave_id": 1,
+      "reg_addr": 4,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.1,
+      "unit": "V",
+      "topic": "plant/meter/01/voltage/L3",
+      "qos": 0
+    },
+    {
+      "name": "current_l1",
+      "slave_id": 1,
+      "reg_addr": 6,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.001,
+      "unit": "A",
+      "topic": "plant/meter/01/current/L1",
+      "qos": 0
+    },
+    {
+      "name": "active_power_total",
+      "slave_id": 1,
+      "reg_addr": 20,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 1.0,
+      "unit": "W",
+      "topic": "plant/meter/01/power/active_total",
+      "qos": 1,
+      "retain": true
+    },
+    {
+      "name": "energy_total",
+      "slave_id": 1,
+      "reg_addr": 256,
+      "reg_count": 2,
+      "input_register": false,
+      "scale": 0.01,
+      "unit": "kWh",
+      "topic": "plant/meter/01/energy/total",
+      "qos": 1,
+      "retain": true
+    }
+  ]
+}
