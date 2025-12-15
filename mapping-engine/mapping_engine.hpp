@@ -56,6 +56,9 @@ public:
     /* Returns currently loaded rules (for inspection / testing) */
     const std::vector<MappingRule>& rules() const;
 
+    /* Human-readable error from the last failed load_config() call */
+    std::string last_error() const;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

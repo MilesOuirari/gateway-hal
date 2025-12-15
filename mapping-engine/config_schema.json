@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/MilesOuirari/gateway-hal/schemas/mapping-config.json",
+  "title": "Gateway HAL Mapping Configuration",
+  "description": "Declarative mapping between field-bus registers and MQTT topics.",
+  "type": "object",
+  "required": ["mappings"],
+  "properties": {
+    "poll_interval_ms": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 600000,
+      "default": 1000,
+      "description": "Polling cadence for all mappings in milliseconds."
+    },
+    "log_level": {
+      "type": "string",
+      "enum": ["trace", "debug", "info", "warn", "error"],
+      "default": "info"
+    },
+    "mappings": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/mapping" }
+    }
+  },
+  "definitions": {
+    "mapping": {
+      "type": "object",
+      "required": ["name", "slave_id", "reg_addr", "reg_count", "topic"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "slave_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 247
+        },
+        "reg_addr": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "reg_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 125
+        },
+        "input_register": {
+          "type": "boolean",
+          "default": false,
+          "description": "true reads input registers (FC04); false reads holding registers (FC03)."
+        },
+        "scale": {
+          "type": "number",
+          "default": 1.0
+        },
+        "offset": {
+          "type": "number",
+          "default": 0.0
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^#+]+$"
+        },
+        "qos": {
+          "type": "integer",
+          "enum": [0, 1, 2],
+          "default": 0
+        },
+        "retain": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
