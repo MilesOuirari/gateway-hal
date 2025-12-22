@@ -262,7 +262,16 @@ static modbus_status_t tcp_request(modbus_ctx_t *ctx, uint8_t slave,
     ssize_t n = do_read(ctx->fd, header, 7, ctx->timeout_ms);
     if (n < 7) return MODBUS_ERR_TIMEOUT;
 
+    /* MBAP header: validate protocol id (must be 0x0000) and transaction id
+       matches the request to defend against malformed or replayed frames. */
+    uint16_t resp_tid   = (uint16_t)((header[0] << 8) | header[1]);
+    uint16_t resp_proto = (uint16_t)((header[2] << 8) | header[3]);
+    if (resp_proto != 0x0000) return MODBUS_ERR_FRAME;
+    if (resp_tid != tid)      return MODBUS_ERR_FRAME;
+
     uint16_t rlen = (uint16_t)((header[4] << 8) | header[5]);
+    /* Bound the length field strictly: 2 bytes (unit_id + 1) up to PDU + unit_id.
+       This prevents an attacker-controlled length from causing oversized reads. */
     if (rlen < 2 || rlen > MODBUS_MAX_PDU_SIZE + 1) return MODBUS_ERR_FRAME;
 
     n = do_read(ctx->fd, resp, rlen - 1, ctx->timeout_ms);
