@@ -1,0 +1,49 @@
+[Unit]
+Description=Gateway HAL — industrial IoT gateway service
+Documentation=https://github.com/MilesOuirari/gateway-hal
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/gateway-hal \
+    --config /etc/gateway-hal/mapping.json \
+    --modbus-device /dev/ttyS1 \
+    --modbus-baud 9600 \
+    --mqtt-host mqtt.example.com \
+    --mqtt-port 8883 \
+    --mqtt-ca /etc/gateway-hal/ca.pem \
+    --metrics-bind 0.0.0.0 \
+    --metrics-port 9100 \
+    --log-level info
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+WatchdogSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=gateway-hal
+
+# Hardening
+User=gateway
+Group=gateway
+SupplementaryGroups=dialout
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=false
+DeviceAllow=/dev/ttyS1 rw
+DeviceAllow=/dev/ttymxc3 rw
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target
