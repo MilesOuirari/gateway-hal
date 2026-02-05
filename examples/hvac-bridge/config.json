@@ -1,0 +1,84 @@
+{
+  "poll_interval_ms": 5000,
+  "log_level": "info",
+  "mappings": [
+    {
+      "name": "ahu_supply_air_temp",
+      "slave_id": 10,
+      "reg_addr": 100,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.1,
+      "unit": "C",
+      "topic": "building/floor3/ahu1/supply_air_temp",
+      "qos": 0
+    },
+    {
+      "name": "ahu_return_air_temp",
+      "slave_id": 10,
+      "reg_addr": 102,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.1,
+      "unit": "C",
+      "topic": "building/floor3/ahu1/return_air_temp",
+      "qos": 0
+    },
+    {
+      "name": "ahu_supply_fan_speed",
+      "slave_id": 10,
+      "reg_addr": 104,
+      "reg_count": 1,
+      "input_register": true,
+      "scale": 1.0,
+      "unit": "rpm",
+      "topic": "building/floor3/ahu1/supply_fan_speed",
+      "qos": 0
+    },
+    {
+      "name": "chiller_setpoint",
+      "slave_id": 11,
+      "reg_addr": 200,
+      "reg_count": 2,
+      "input_register": false,
+      "scale": 0.1,
+      "unit": "C",
+      "topic": "building/floor3/chiller/setpoint",
+      "qos": 1,
+      "retain": true
+    },
+    {
+      "name": "chiller_current_load",
+      "slave_id": 11,
+      "reg_addr": 210,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.01,
+      "unit": "kW",
+      "topic": "building/floor3/chiller/current_load",
+      "qos": 0
+    },
+    {
+      "name": "boiler_outlet_temp",
+      "slave_id": 12,
+      "reg_addr": 300,
+      "reg_count": 2,
+      "input_register": true,
+      "scale": 0.1,
+      "unit": "C",
+      "topic": "building/floor3/boiler/outlet_temp",
+      "qos": 0
+    },
+    {
+      "name": "vfd_motor_current",
+      "slave_id": 13,
+      "reg_addr": 400,
+      "reg_count": 1,
+      "input_register": true,
+      "scale": 0.01,
+      "unit": "A",
+      "topic": "building/floor3/vfd1/motor_current",
+      "qos": 0
+    }
+  ]
+}
