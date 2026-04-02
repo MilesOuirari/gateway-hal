@@ -16,36 +16,104 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y \
-            cmake ninja-build \
-            libmosquitto-dev \
-            nlohmann-json3-dev \
-            catch2
+            cmake ninja-build pkg-config \
+            libmosquitto-dev nlohmann-json3-dev \
+            libsystemd-dev catch2
 
-      - name: Configure (x86)
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Configure (release)
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_SYSTEMD=ON
 
-      - name: Build (x86)
+      - name: Build
         run: cmake --build build --parallel
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  sanitizers:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build pkg-config \
+            libmosquitto-dev nlohmann-json3-dev catch2
+      - name: Configure with sanitizers
+        run: cmake -B build-asan -G Ninja -DENABLE_SANITIZERS=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build-asan --parallel
+      - name: Test with ASan + UBSan
+        run: ctest --test-dir build-asan --output-on-failure
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+
+  static-analysis:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build clang-tidy clang-format \
+            pkg-config libmosquitto-dev nlohmann-json3-dev libsystemd-dev catch2
+      - name: clang-format check
+        run: |
+          find hal mapping-engine daemon examples tests \
+            \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.c' \) \
+            -print0 | xargs -0 clang-format --dry-run --Werror
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+      - name: clang-tidy
+        run: |
+          clang-tidy -p build \
+            hal/modbus/modbus.c hal/log/logger.cpp hal/metrics/metrics.cpp \
+            -- -Wall -Wextra
+
   cross-compile-arm:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install ARM cross-compiler
+      - name: Install ARM toolchain
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y cmake ninja-build \
             gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
             nlohmann-json3-dev
-
-      - name: Cross-compile (ARM)
+      - name: Cross-compile (armhf)
         run: |
           cmake -B build-arm -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux-gnueabihf.cmake \
             -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_TESTS=OFF
+            -DBUILD_TESTS=OFF -DBUILD_DAEMON=OFF
           cmake --build build-arm --parallel
+
+  docker:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t gateway-hal:ci .
+      - name: Smoke test
+        run: docker run --rm gateway-hal:ci --version
+
+  coverage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build pkg-config \
+            libmosquitto-dev nlohmann-json3-dev catch2 lcov
+      - name: Configure with coverage
+        run: cmake -B build-cov -G Ninja -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build + test
+        run: cmake --build build-cov --parallel && ctest --test-dir build-cov
+      - name: Generate report
+        run: |
+          lcov --capture --directory build-cov --output-file coverage.info \
+               --ignore-errors source,unused
+          lcov --remove coverage.info '/usr/*' '*/tests/*' \
+               --output-file coverage.info
+          lcov --list coverage.info
