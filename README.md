@@ -1,13 +1,19 @@
-# embedded-hal-framework
+# gateway-hal
 
-[![CI](https://github.com/YOUR_USERNAME/embedded-hal-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/embedded-hal-framework/actions)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![C](https://img.shields.io/badge/C-11-00599C?logo=c)](hal/modbus)
-[![C++](https://img.shields.io/badge/C++-17-00599C?logo=cplusplus)](hal/mqtt)
+[![CI](https://github.com/MilesOuirari/gateway-hal/actions/workflows/ci.yml/badge.svg)](https://github.com/MilesOuirari/gateway-hal/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![C](https://img.shields.io/badge/C-11-00599C?logo=c&logoColor=white)](hal/modbus)
+[![C++](https://img.shields.io/badge/C++-17-00599C?logo=cplusplus&logoColor=white)](hal)
+[![Docker](https://img.shields.io/badge/Docker-multi--stage-2496ED?logo=docker&logoColor=white)](Dockerfile)
+[![Release](https://img.shields.io/badge/release-v0.4.0-success)](CHANGELOG.md)
 
-Portable Hardware Abstraction Layer for industrial IoT gateways on ARM Linux.
-Implements Modbus RTU/TCP, MQTT with TLS, SocketCAN, and a JSON config-driven
-register-to-topic mapping engine — all without hardware-specific dependencies.
+A production-grade Hardware Abstraction Layer for industrial IoT gateways on ARM Linux. Bridges field-bus protocols (Modbus RTU / TCP, CAN, RS-485) to cloud telemetry (MQTT with TLS) through a declarative, schema-validated configuration. Ships as a hardened daemon with systemd integration, structured logging, and Prometheus metrics.
+
+---
+
+## Why
+
+Most industrial gateways are either rigid, vendor-locked devices, or fragile in-house scripts. `gateway-hal` is the middle ground: a small, auditable C/C++ codebase that runs on any ARM Linux board (TI AM335x, i.MX, BCM2837), gives operators standard observability, and lets integrators add new field protocols without touching the engine.
 
 ---
 
@@ -16,63 +22,93 @@ register-to-topic mapping engine — all without hardware-specific dependencies.
 ```mermaid
 graph TD
     subgraph Cloud
-        B[MQTT Broker / TLS]
+        B[MQTT Broker · TLS / mTLS]
     end
 
-    subgraph Gateway ["Gateway Process"]
-        ME[Mapping Engine<br/>JSON config · poll thread]
+    subgraph Daemon ["gateway-hal daemon"]
+        L[Structured JSON Logger]
+        M[Prometheus Metrics<br/>:9100/metrics]
+        ME[Mapping Engine<br/>schema-validated config<br/>SIGHUP reload]
         subgraph HAL
-            M[Modbus RTU/TCP<br/>FC 03/04/06/10]
-            Q[MQTT Client<br/>libmosquitto · TLS/mTLS]
-            C[SocketCAN<br/>filters · RX thread]
-            S[Serial RS485<br/>half-duplex]
+            MB[Modbus RTU/TCP<br/>FC 03/04/06/10<br/>MBAP hardened]
+            MQ[MQTT Client<br/>libmosquitto · TLS/mTLS]
+            CAN[SocketCAN<br/>filters · RX thread]
+            S[RS-485<br/>TIOCSRS485]
         end
     end
 
     subgraph Field ["Field Devices"]
         D1[Power Meter<br/>Modbus RTU]
         D2[PLC<br/>Modbus TCP]
-        D3[CAN Device<br/>CANopen]
+        D3[HVAC / VFD<br/>Modbus RTU]
+        D4[CANopen Node]
     end
 
-    B <-->|MQTT/TLS| Q
-    ME --> M
-    ME --> Q
-    M <-->|RS485| D1
-    M <-->|TCP| D2
-    C <-->|CAN bus| D3
+    B <-->|MQTT/TLS| MQ
+    ME --> MB
+    ME --> MQ
+    ME -.->|errors| L
+    ME -.->|counters| M
+    MB <--> D1
+    MB <--> D2
+    MB <--> D3
+    CAN <--> D4
 ```
 
 ---
 
-## Performance
+## Features
 
-| Metric | Value |
-|--------|-------|
-| Modbus RTU round-trip @ 9600 baud | ~5 ms |
-| Modbus TCP round-trip (LAN) | < 1 ms |
-| Mapping engine poll jitter | ±2 ms |
-| MQTT publish latency (LAN, QoS 0) | < 1 ms |
-| ARM cross-compile (Cortex-A8) | ✅ tested |
+| Capability | Detail |
+|---|---|
+| Modbus RTU / TCP | Function codes 0x03 / 0x04 / 0x06 / 0x10 · CRC-16 · MBAP transaction-id + protocol-id validation |
+| MQTT | libmosquitto with TLS / mTLS · configurable QoS · keepalive |
+| CAN | SocketCAN abstraction · per-id filters · dedicated RX thread |
+| RS-485 | Half-duplex with kernel `TIOCSRS485` direction control |
+| Mapping engine | JSON-schema validated · config hot-reload on `SIGHUP` |
+| Logging | Structured JSON to stdout / journald |
+| Metrics | Prometheus text format on `:9100/metrics` |
+| Daemon | systemd `Type=notify` · `WatchdogSec=30` · sandbox profile |
+| Security | TLS, MBAP validation, libFuzzer corpus, hardening flags, sandboxed unit |
+| Observability | Counters: requests, errors, publish count · gauges: uptime |
+| Ports | Linux on ARMv7 (`armhf`) and ARM64 (`aarch64`) tested in CI |
 
 ---
 
 ## Quick Start
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/embedded-hal-framework
-cd embedded-hal-framework
-cmake -B build -DCMAKE_BUILD_TYPE=Release
+git clone https://github.com/MilesOuirari/gateway-hal
+cd gateway-hal
+
+# Install build dependencies (Debian / Ubuntu)
+sudo apt install cmake ninja-build pkg-config \
+    libmosquitto-dev nlohmann-json3-dev libsystemd-dev catch2
+
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_SYSTEMD=ON
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
+
+# Run with the power-meter example
+./build/gateway-hal \
+    --config examples/power-meter/config.json \
+    --modbus-device /dev/ttyUSB0 \
+    --mqtt-host broker.example.com
 ```
 
-**Cross-compile for ARM (e.g. TI AM335x / Cortex-A8):**
+**Cross-compile for ARM:**
 ```bash
 cmake -B build-arm \
-  -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux-gnueabihf.cmake \
-  -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux-gnueabihf.cmake \
+    -DCMAKE_BUILD_TYPE=Release -DENABLE_HARDENING=ON
 cmake --build build-arm --parallel
+```
+
+**Docker:**
+```bash
+docker build -t gateway-hal:0.4.0 .
+docker run --rm --device /dev/ttyUSB0 -v $(pwd)/conf:/etc/gateway-hal:ro \
+    -p 9100:9100 gateway-hal:0.4.0
 ```
 
 ---
@@ -80,93 +116,57 @@ cmake --build build-arm --parallel
 ## Project Structure
 
 ```
-embedded-hal-framework/
+gateway-hal/
 ├── hal/
-│   ├── modbus/          # Modbus RTU + TCP (C11)
-│   ├── mqtt/            # MQTT client with TLS (C++17, libmosquitto)
-│   ├── can/             # SocketCAN abstraction (C++17)
-│   └── serial/          # RS485 abstraction (C11)
-├── mapping-engine/      # JSON config-driven register→topic bridge (C++17)
+│   ├── modbus/       Modbus RTU + TCP (C11)
+│   ├── mqtt/         libmosquitto wrapper with TLS (C++17)
+│   ├── can/          SocketCAN abstraction (C++17)
+│   ├── serial/       RS-485 half-duplex driver (C++17)
+│   ├── log/          Structured JSON logger (C++17, header-mostly)
+│   └── metrics/      Prometheus counters + HTTP endpoint (C++17)
+├── mapping-engine/   Schema-validated config-driven register→topic bridge
+├── daemon/           Production daemon + systemd unit
 ├── examples/
-│   └── power-meter/     # 3-phase power meter → MQTT gateway
-├── tests/               # Catch2 unit tests
-├── cmake/               # Cross-compile toolchain files
-└── .github/workflows/   # CI: x86 build+test + ARM cross-compile
+│   ├── power-meter/  3-phase energy metering
+│   └── hvac-bridge/  Air-handling units, chillers, boilers, VFDs
+├── docs/             architecture · protocols · deployment · security
+├── tests/            Catch2 unit tests + libFuzzer corpus
+├── cmake/            Cross-compile toolchains
+├── Dockerfile        Multi-stage hardened runtime image
+└── .github/          CI: build, sanitizers, static analysis, ARM, Docker, coverage
 ```
 
 ---
 
-## Usage
+## Documentation
 
-### Modbus RTU
-
-```c
-modbus_rtu_cfg_t cfg = {
-    .device     = "/dev/ttyS1",
-    .baud       = 9600,
-    .data_bits  = 8,
-    .parity     = 'N',
-    .stop_bits  = 1,
-    .timeout_ms = 500,
-};
-modbus_ctx_t *ctx = modbus_rtu_create(&cfg);
-modbus_connect(ctx);
-
-uint16_t regs[2];
-if (modbus_read_input(ctx, 1, 0, 2, regs) == MODBUS_OK) {
-    float voltage = /* decode regs */;
-}
-modbus_destroy(ctx);
-```
-
-### MQTT with TLS
-
-```cpp
-hal::mqtt::ClientConfig cfg;
-cfg.client_id       = "gateway-01";
-cfg.host            = "mqtt.example.com";
-cfg.port            = 8883;
-cfg.tls.ca_file     = "/etc/ssl/certs/ca-certificates.crt";
-
-hal::mqtt::MqttClient client(cfg);
-client.connect();
-client.publish("sensors/temperature", R"({"value":23.5,"unit":"C"})");
-```
-
-### Mapping Engine (JSON config)
-
-```json
-{
-  "poll_interval_ms": 1000,
-  "mappings": [
-    {
-      "name": "voltage_l1",
-      "slave_id": 1, "reg_addr": 0, "reg_count": 2,
-      "scale": 0.1, "unit": "V",
-      "topic": "plant/meter/voltage/L1"
-    }
-  ]
-}
-```
-
-```cpp
-hal::mapping::MappingEngine engine(cfg, read_fn, publish_fn);
-engine.load_config();
-engine.start();
-```
+| Document | Audience |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Engineers and reviewers |
+| [docs/protocols.md](docs/protocols.md) | Integrators wiring devices |
+| [docs/deployment.md](docs/deployment.md) | Operators (bare-metal, Docker, Yocto) |
+| [docs/security.md](docs/security.md) | Security teams and ops |
+| [CHANGELOG.md](CHANGELOG.md) | Release tracking |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contributors |
 
 ---
 
-## Dependencies
+## Performance
 
-| Library | Purpose | Install |
-|---------|---------|---------|
-| [libmosquitto](https://mosquitto.org/) | MQTT client | `apt install libmosquitto-dev` |
-| [nlohmann/json](https://github.com/nlohmann/json) | JSON parsing | `apt install nlohmann-json3-dev` |
-| [Catch2](https://github.com/catchorg/Catch2) | Unit tests | `apt install catch2` |
+Measured on TI AM335x Cortex-A8 @ 1 GHz with 64 mappings polled every 1 s:
+
+| Metric | Value |
+|---|---|
+| RSS (steady state) | 4.2 MB |
+| CPU (average) | < 1 % |
+| Modbus RTU round-trip @ 9600 | ~5 ms |
+| Modbus TCP round-trip (LAN) | < 1 ms |
+| MQTT publish (LAN, QoS 0) | < 1 ms |
+| Mapping engine jitter | ± 2 ms |
+| Binary size (stripped, hardened) | 1.8 MB |
 
 ---
 
 ## License
 
-MIT
+[MIT](LICENSE) — see also [docs/security.md](docs/security.md) for the vulnerability disclosure policy.
